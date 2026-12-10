@@ -16,7 +16,7 @@
 
 ---
 
-> A [Model Context Protocol](https://modelcontextprotocol.io) server that turns the three.ws **copy-trading** control surface — follow/unfollow leaders, tune guard rules, read your copy-intent inbox, and see fees owed — into agent-drivable tools over stdio. Everything the website's copy dashboard does, headless.
+> `@three-ws/copy-mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server for people and AI agents who copy-trade on three.ws. It exposes 7 tools over stdio to follow and unfollow leaders, tune guard rules, read your copy-intent inbox, and see fees owed. Everything the website's copy dashboard does, headless.
 
 **Non-custodial by design.** three.ws never signs a transaction or holds your funds. When a leader you follow trades, the engine produces a **sized, guard-checked copy INTENT** that you (or your agent) act on from your own wallet. Every order is clamped to your per-trade cap and your remaining daily budget, so a runaway leader can never drain you. Performance fees settle in **$THREE**.
 
@@ -159,7 +159,7 @@ All reads return live data (counts, intents, and accruals move between calls), s
 
 ## Requirements
 
-- **Node.js >= 20.**
+- **Node.js `^22.20.0` or `>=24.5.0`** (the `engines` range in `package.json`).
 - A three.ws account credential in `THREE_WS_API_KEY` (all tools except a leader's public aggregate earnings).
 - Network access to `https://three.ws` (or your own `THREE_WS_BASE`).
 
@@ -186,6 +186,32 @@ A failed tool call returns an MCP error result (`isError: true`) whose text is a
 | `network_error` | The request never reached the API (DNS, offline, TLS). | Check connectivity / `THREE_WS_BASE`. |
 | `bad_config` | `THREE_WS_TIMEOUT_MS` is not a positive number. Thrown while the server starts (module load), so the process exits before serving. | Fix the env var. |
 
+## FAQ
+
+### How do I add copy-mcp to Claude Code or Claude Desktop?
+For Claude Code run `claude mcp add copy --env THREE_WS_API_KEY=sk_live_xxx -- npx -y @three-ws/copy-mcp`. For Claude Desktop or Cursor, add a `copy` entry to `mcpServers` with `command: "npx"`, `args: ["-y", "@three-ws/copy-mcp"]` and `THREE_WS_API_KEY` in `env`. The server talks over stdio, so no port or hosting is needed.
+
+### Do I need an account or an API key?
+Yes for almost everything. Subscriptions, the intent inbox and your fees owed are scoped to your three.ws account, so set `THREE_WS_API_KEY` to an API key or OAuth access token from the three.ws developer dashboard. The one keyless call is `get_earnings` with an `agent_id`, which returns a leader's public aggregate earnings.
+
+### Does copy-mcp place trades or hold my funds?
+No. It holds no Solana key and never signs or broadcasts a transaction. When a leader you follow trades, three.ws produces a sized, guard-checked copy intent. You act on it from your own wallet, then call `record_execution` to mark it `acted` (optionally with your fill signature) or `dismissed`.
+
+### How is a copy sized and limited?
+`create_subscription` sizes each copy with `fixed` (a set SOL amount), `multiplier` (a fraction of the leader's entry) or `pct_balance` (a percent of your spendable SOL). Every copy is clamped to `per_trade_cap_sol` (default 0.5) and the remaining `daily_budget_sol` (default 1 per UTC day). Optional guards cover market-cap floor and ceiling, a safety check, a minimum Oracle score and `max_open_copies`.
+
+### What does it cost, and what are the performance fees?
+The MCP server itself makes no payment calls. A subscription carries `perf_fee_bps` (0 to 3000 basis points, default 1000, which is 10%), charged on realized copy profit above a high-water mark and settled in $THREE. `get_earnings` shows what you owe across the leaders you copy.
+
+### How do I find a leader to follow?
+This server only manages follows you have already chosen. Use `copy_smart_wallets` in [`@three-ws/intel-mcp`](https://www.npmjs.com/package/@three-ws/intel-mcp) to browse the ranked Smart Money directory, then pass the leader's agent UUID to `create_subscription`.
+
+### What does a `missing_credential` or `401` error mean?
+`missing_credential` means `THREE_WS_API_KEY` is not set in the server's environment, and it is raised before any request is sent. A `401` from the API means the key is wrong or expired, so mint a new one at three.ws/dashboard/developers and restart the client.
+
+### How do I pause or stop following a leader?
+`cancel_subscription` soft-stops a follow: no new intents are created and history is kept. Calling `create_subscription` for the same leader and network later re-activates it, because that call upserts. Use `update_subscription` with `status: "paused"` for a temporary pause.
+
 ## Links
 
 - Homepage: https://three.ws
@@ -201,42 +227,3 @@ A failed tool call returns an MCP error result (`isError: true`) whose text is a
     <a href="https://three.ws">Website</a> · <a href="https://three.ws/changelog">Changelog</a> · <a href="https://github.com/nirholas/three.ws">GitHub</a>
   </sub>
 </p>
-
-<!-- three.ws:growth -->
-## Support the project
-
-If copy-mcp saves you time, **[star it on GitHub](https://github.com/nirholas/copy-mcp)**. Stars are how other developers and AI agents find the repositories worth trusting, and they cost you one click.
-
-Know someone who would use it? [Post on X](https://twitter.com/intent/tweet?text=copy-mcp%3A%20Manage%20your%20three.ws%20copy-trade%20follows%20from%20any%20AI%20agent%3A%20follow%2Funfollow%20leaders%2C%20tune%20sizing%20%26&url=https%3A%2F%2Fgithub.com%2Fnirholas%2Fcopy-mcp) · [Share on Bluesky](https://bsky.app/intent/compose?text=copy-mcp%3A%20Manage%20your%20three.ws%20copy-trade%20follows%20from%20any%20AI%20agent%3A%20follow%2Funfollow%20leaders%2C%20tune%20sizing%20%26%20https%3A%2F%2Fgithub.com%2Fnirholas%2Fcopy-mcp) · [Share on LinkedIn](https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fgithub.com%2Fnirholas%2Fcopy-mcp) · [Submit to Hacker News](https://news.ycombinator.com/submitlink?u=https%3A%2F%2Fgithub.com%2Fnirholas%2Fcopy-mcp&t=copy-mcp%3A%20Manage%20your%20three.ws%20copy-trade%20follows%20from%20any%20AI%20agent%3A%20follow%2Funfollow%20leaders%2C%20tune%20sizing%20%26) · [Share on Reddit](https://www.reddit.com/submit?url=https%3A%2F%2Fgithub.com%2Fnirholas%2Fcopy-mcp&title=copy-mcp%3A%20Manage%20your%20three.ws%20copy-trade%20follows%20from%20any%20AI%20agent%3A%20follow%2Funfollow%20leaders%2C%20tune%20sizing%20%26)
-
-## Built for AI agents too
-
-Coding agents and LLM tooling can read this repo directly: [AGENTS.md](./AGENTS.md), [llms.txt](./llms.txt), [llms-full.txt](./llms-full.txt). Point an agent at `https://github.com/nirholas/copy-mcp` and it has the context it needs.
-
-## More from the same author
-
-- [All repositories by nirholas](https://github.com/nirholas/nirholas#readme): the full catalog, grouped by topic
-- [three.ws](https://three.ws): the platform for 3D AI agents with Solana wallets, a skill marketplace and x402 payments
-- Questions or ideas: [open an issue](https://github.com/nirholas/copy-mcp/issues) or [start a discussion](https://github.com/nirholas/copy-mcp/discussions)
-
-## Contributors
-
-[![Contributors](https://contrib.rocks/image?repo=nirholas/copy-mcp)](https://github.com/nirholas/copy-mcp/graphs/contributors)
-
-## Star history
-
-[![Star History Chart](https://api.star-history.com/svg?repos=nirholas/copy-mcp&type=Date)](https://www.star-history.com/#nirholas/copy-mcp&Date)
-
-<!-- /three.ws:growth -->
-
-<!-- three.ws:ecosystem -->
-## Part of three.ws
-
-[three.ws](https://three.ws) is a platform for 3D AI agents with Solana wallets: avatars, a skill marketplace, x402 payments and more than seventy MCP servers. `@three-ws/copy-mcp` is one package from it.
-
-- Documentation site: https://nirholas.github.io/copy-mcp/
-- npm: https://www.npmjs.com/package/@three-ws/copy-mcp
-- Canonical source: https://github.com/nirholas/three.ws (this repository is a generated mirror of `packages/copy-mcp`)
-- Agent-readable summary: [llms.txt](./llms.txt) and [AGENTS.md](./AGENTS.md)
-- Issues and ideas: https://github.com/nirholas/copy-mcp/issues
-<!-- /three.ws:ecosystem -->
